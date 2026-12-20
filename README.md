@@ -116,7 +116,7 @@ Every step uses seed 42, so running `python -m src.train` again gives the same `
 src/data.py          loading the data, train/test split, CV folds
 src/train.py         the full experiment, from baselines to the final test
 src/evaluate.py      metrics, threshold selection and plots
-tests/               pytest tests (data, pipelines, metrics, reproducibility)
+tests/               pytest tests (data, pipelines, metrics, reproducibility, end-to-end run)
 results/             metrics.json and figures
 .github/workflows/   CI that runs the tests on every push
 ```

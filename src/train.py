@@ -42,7 +42,6 @@ from src.evaluate import (
 )
 
 RESULTS_DIR = Path(__file__).resolve().parent.parent / "results"
-FIGURES_DIR = RESULTS_DIR / "figures"
 
 # Recall target on malignant used to choose the decision threshold.
 MIN_RECALL = 0.98
@@ -123,7 +122,7 @@ def cross_validate_models(models, X, y, cv):
     return results
 
 
-def tune_top_models(models, cv_results, X, y, cv, top_k=2):
+def tune_top_models(models, cv_results, X, y, cv, top_k=2, param_grids=PARAM_GRIDS):
     """Grid-search the top_k models ranked by mean CV ROC-AUC.
 
     ROC-AUC is used for ranking and tuning because it does not depend on a
@@ -131,14 +130,14 @@ def tune_top_models(models, cv_results, X, y, cv, top_k=2):
     Tuning uses cross-validation on the training set only.
     """
     ranking = sorted(
-        (n for n in cv_results if n in PARAM_GRIDS),
+        (n for n in cv_results if n in param_grids),
         key=lambda n: cv_results[n]["roc_auc"]["mean"],
         reverse=True,
     )
     tuned = {}
     for name in ranking[:top_k]:
         search = GridSearchCV(
-            models[name], PARAM_GRIDS[name], scoring="roc_auc", cv=cv, n_jobs=-1
+            models[name], param_grids[name], scoring="roc_auc", cv=cv, n_jobs=-1
         )
         search.fit(X, y)
         tuned[name] = {
@@ -161,8 +160,15 @@ def print_table(title, results):
         print(f"{name:<26}{cells}")
 
 
-def main():
-    FIGURES_DIR.mkdir(parents=True, exist_ok=True)
+def main(results_dir=RESULTS_DIR, param_grids=PARAM_GRIDS, n_repeats=30):
+    """Run the whole experiment and write metrics.json and figures.
+
+    The arguments only exist so the tests can run a fast version (tiny grids,
+    few permutation repeats, temporary folder). Normal use: just main().
+    """
+    results_dir = Path(results_dir)
+    figures_dir = results_dir / "figures"
+    figures_dir.mkdir(parents=True, exist_ok=True)
     cv = get_cv()
 
     # 1. Data
@@ -176,7 +182,9 @@ def main():
     print_table("5-fold CV on training set (untuned), mean ± std", cv_results)
 
     # 3. Tune the two best models
-    tuned = tune_top_models(models, cv_results, X_train, y_train, cv, top_k=2)
+    tuned = tune_top_models(
+        models, cv_results, X_train, y_train, cv, top_k=2, param_grids=param_grids
+    )
     tuned_cv_results = {}
     for name, info in tuned.items():
         print(f"\nBest params for {name}: {info['best_params']}")
@@ -209,11 +217,13 @@ def main():
     print(f"Test set (threshold {threshold:.3f}):", {k: round(v, 4) for k, v in test_chosen.items()})
 
     # 7. Save results
-    perm = compute_permutation_importance(final_model, X_test, y_test, RANDOM_STATE)
+    perm = compute_permutation_importance(
+        final_model, X_test, y_test, RANDOM_STATE, n_repeats=n_repeats
+    )
     feature_names = list(X.columns)
-    plot_confusion_matrix(y_test, test_prob, threshold, FIGURES_DIR / "confusion_matrix.png")
-    plot_roc_curve(y_test, test_prob, FIGURES_DIR / "roc_curve.png", name=final_name)
-    plot_permutation_importance(perm, feature_names, FIGURES_DIR / "permutation_importance.png")
+    plot_confusion_matrix(y_test, test_prob, threshold, figures_dir / "confusion_matrix.png")
+    plot_roc_curve(y_test, test_prob, figures_dir / "roc_curve.png", name=final_name)
+    plot_permutation_importance(perm, feature_names, figures_dir / "permutation_importance.png")
 
     top_features = sorted(
         zip(feature_names, perm.importances_mean, perm.importances_std),
@@ -236,7 +246,7 @@ def main():
         "cv_untuned": cv_results,
         "tuning": {
             name: {
-                "param_grid": PARAM_GRIDS[name],
+                "param_grid": param_grids[name],
                 "best_params": info["best_params"],
                 "best_cv_roc_auc": info["best_cv_roc_auc"],
             }
@@ -270,9 +280,9 @@ def main():
             "matplotlib": matplotlib.__version__,
         },
     }
-    with open(RESULTS_DIR / "metrics.json", "w") as f:
+    with open(results_dir / "metrics.json", "w") as f:
         json.dump(metrics, f, indent=2)
-    print(f"\nSaved {RESULTS_DIR / 'metrics.json'} and figures in {FIGURES_DIR}")
+    print(f"\nSaved {results_dir / 'metrics.json'} and figures in {figures_dir}")
 
 
 if __name__ == "__main__":

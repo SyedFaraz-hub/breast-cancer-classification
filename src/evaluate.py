@@ -131,7 +131,7 @@ def plot_permutation_importance(result, feature_names, path, top_n=15):
     fig, ax = plt.subplots(figsize=(7, 6))
     ax.boxplot(
         result.importances[order].T,
-        vert=False,
+        orientation="horizontal",
         tick_labels=[feature_names[i] for i in order],
     )
     ax.axvline(0, color="grey", linestyle="--", linewidth=1)
